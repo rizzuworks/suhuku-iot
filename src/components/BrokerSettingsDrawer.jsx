@@ -156,8 +156,8 @@ export default function BrokerSettingsDrawer({ open, config, onClose, onSave }) 
                 </p>
               )}
               <p id="hintBrokerUrl" className="mt-1.5 text-[12px] text-[var(--muted)]">
-                Wemos terhubung ke TCP port 1883, sedangkan browser memakai Secure WebSocket (
-                <code>wss://</code> port 8884).
+                Wemos terhubung ke TCP port 1883, sedangkan browser memakai WebSocket (
+                <code>wss://</code> port 8884 atau <code>ws://</code> port 8000).
               </p>
             </div>
 
@@ -184,7 +184,8 @@ export default function BrokerSettingsDrawer({ open, config, onClose, onSave }) 
                 </p>
               )}
               <p id="hintTopicPrefix" className="mt-1.5 text-[12px] text-[var(--muted)]">
-                Harus sama dengan prefix pada kode firmware <code>suhuku_dht11_test</code>.
+                Harus sama dengan prefix <code>TOPIC_SENSOR</code> / <code>TOPIC_STATUS</code> pada
+                kode Arduino (<code>iot2023e/kelompok5</code>).
               </p>
             </div>
 
@@ -214,7 +215,8 @@ export default function BrokerSettingsDrawer({ open, config, onClose, onSave }) 
                 </p>
               )}
               <p id="hintThreshold" className="mt-1.5 text-[12px] text-[var(--muted)]">
-                Nilai standar laporan dan kode Arduino adalah <code>30.0</code> °C.
+                Default sesuai <code>SUHU_AMBANG</code> di kode Arduino adalah <code>33.0</code> °C.
+                Pada mode Live, logika AUTO di board tetap mengikuti nilai di Arduino.
               </p>
             </div>
           </div>

@@ -22,6 +22,8 @@ export default function App() {
     config,
     connStatus,
     connLabel,
+    wemosStatus,
+    pendingCommand,
     telemetry,
     deviceStatus,
     history,
@@ -78,13 +80,15 @@ export default function App() {
           {/* Console Tight Bento Grid */}
           {activeTab === 'console' && (
             <div className="bento-grid grid-cols-1 lg:grid-cols-12">
-              {stats.isOverheat && (
+              {(stats.isOverheat || stats.isBuzzerTest) && (
                 <div className="lg:col-span-12">
                   <OverheatAlertBar
-                    visible={stats.isOverheat}
+                    visible={stats.isOverheat || stats.isBuzzerTest}
                     suhu={telemetry.suhu}
                     threshold={config.threshold}
                     mode={deviceStatus.mode}
+                    alarm={deviceStatus.alarm}
+                    isBuzzerTest={stats.isBuzzerTest}
                     onSwitchManual={() => publishMode('MANUAL')}
                   />
                 </div>
@@ -118,6 +122,7 @@ export default function App() {
                   isOverheat={stats.isOverheat}
                   connStatus={connStatus}
                   connLabel={connLabel}
+                  wemosStatus={wemosStatus}
                   sourceMode={config.sourceMode}
                   brokerUrl={config.brokerUrl}
                   threshold={config.threshold}
@@ -132,6 +137,7 @@ export default function App() {
                   mode={deviceStatus.mode}
                   relay={deviceStatus.relay}
                   alarm={deviceStatus.alarm}
+                  pendingCommand={pendingCommand}
                   onPublishMode={publishMode}
                   onPublishRelay={publishRelay}
                 />

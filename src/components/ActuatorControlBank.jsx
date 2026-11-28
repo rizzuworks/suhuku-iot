@@ -4,6 +4,7 @@ export default function ActuatorControlBank({
   mode,
   relay,
   alarm,
+  pendingCommand,
   onPublishMode,
   onPublishRelay,
 }) {
@@ -146,7 +147,7 @@ export default function ActuatorControlBank({
                 Buzzer D2
               </span>
               <strong className="block truncate text-[13px] font-medium text-[var(--ink)]">
-                {isAlarmOn ? 'AKTIF (2,5 kHz)' : 'DIAM (MATI)'}
+                {isAlarmOn ? 'BERBUNYI (AKTIF)' : 'DIAM (MATI)'}
               </strong>
             </div>
           </div>
@@ -196,11 +197,13 @@ export default function ActuatorControlBank({
         </div>
 
         <p className="mt-2.5 flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
-          {isAuto && <Lock className="h-3.5 w-3.5 shrink-0" />}
+          {!pendingCommand && isAuto && <Lock className="h-3.5 w-3.5 shrink-0" />}
           <span>
-            {isAuto
-              ? 'Terkunci di mode AUTO. Alihkan ke MANUAL untuk override.'
-              : 'Kendali manual aktif untuk mengatur kipas pendingin.'}
+            {pendingCommand
+              ? `Menunggu konfirmasi status dari Wemos (${pendingCommand})...`
+              : isAuto
+                ? 'Terkunci di mode AUTO. Alihkan ke MANUAL untuk override.'
+                : 'Kendali manual aktif untuk mengatur kipas pendingin.'}
           </span>
         </p>
       </div>

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mqtt from 'mqtt';
 import {
+  COMMAND_ACK_TIMEOUT_MS,
   DEFAULT_CONFIG,
+  LEGACY_STORAGE_KEY,
   MAX_HISTORY_POINTS,
   MAX_LOGS,
   SIM_INTERVAL_MS,
   STORAGE_KEY,
+  WEMOS_STALE_MS,
   buildTopics,
 } from '../constants/suhukuData';
 
@@ -14,6 +17,14 @@ function loadInitialConfig() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      return {
+        ...DEFAULT_CONFIG,
+        grade: legacy.grade === 'carbon' ? 'carbon' : 'paper',
+      };
     }
   } catch {
     // Ignore storage errors
@@ -51,6 +62,8 @@ export function useSuhukuSystem() {
   const [config, setConfig] = useState(loadInitialConfig);
   const [connStatus, setConnStatus] = useState('disconnected'); // 'connected' | 'connecting' | 'disconnected' | 'sim'
   const [connLabel, setConnLabel] = useState('Menghubungkan...');
+  const [wemosStatus, setWemosStatus] = useState('waiting'); // 'online' | 'waiting' | 'offline' | 'sim'
+  const [pendingCommand, setPendingCommand] = useState(null);
 
   const [telemetry, setTelemetry] = useState({
     suhu: null,
@@ -83,6 +96,9 @@ export function useSuhukuSystem() {
   const simTimerRef = useRef(null);
   const audioCtxRef = useRef(null);
   const audioTimerRef = useRef(null);
+  const ackTimerRef = useRef(null);
+  const lastLivePacketAtRef = useRef(0);
+  const lastConfirmedStatusRef = useRef({ mode: 'AUTO', relay: 'OFF', alarm: 'MATI' });
   const nextIdRef = useRef(1);
 
   const configRef = useRef(config);
@@ -175,21 +191,46 @@ export function useSuhukuSystem() {
     [addLog]
   );
 
+  const clearPendingAck = useCallback(() => {
+    if (ackTimerRef.current) {
+      clearTimeout(ackTimerRef.current);
+      ackTimerRef.current = null;
+    }
+    setPendingCommand(null);
+  }, []);
+
+  const markWemosAlive = useCallback(() => {
+    lastLivePacketAtRef.current = Date.now();
+    setWemosStatus('online');
+  }, []);
+
   const handleStatusPayload = useCallback(
-    (payloadStr, topicName) => {
+    (payloadStr, topicName, { retained = false } = {}) => {
       try {
         const data = JSON.parse(payloadStr);
-        setDeviceStatus((prev) => ({
-          mode: data.mode === 'AUTO' || data.mode === 'MANUAL' ? data.mode : prev.mode,
-          relay: data.relay === 'ON' || data.relay === 'OFF' ? data.relay : prev.relay,
-          alarm: data.alarm === 'AKTIF' || data.alarm === 'MATI' ? data.alarm : prev.alarm,
-        }));
-        addLog('SUB', topicName, payloadStr);
+        const modeVal = typeof data.mode === 'string' ? data.mode.trim().toUpperCase() : '';
+        const relayVal = typeof data.relay === 'string' ? data.relay.trim().toUpperCase() : '';
+        const alarmVal = typeof data.alarm === 'string' ? data.alarm.trim().toUpperCase() : '';
+
+        setDeviceStatus((prev) => {
+          const next = {
+            mode: modeVal === 'AUTO' || modeVal === 'MANUAL' ? modeVal : prev.mode,
+            relay: relayVal === 'ON' || relayVal === 'OFF' ? relayVal : prev.relay,
+            alarm: alarmVal === 'AKTIF' || alarmVal === 'MATI' ? alarmVal : prev.alarm,
+          };
+          lastConfirmedStatusRef.current = next;
+          return next;
+        });
+
+        if (!retained) {
+          clearPendingAck();
+        }
+        addLog('SUB', topicName, retained ? `${payloadStr} [retained]` : payloadStr);
       } catch {
         addLog('SYS', topicName, `Payload status tidak valid: ${payloadStr}`);
       }
     },
-    [addLog]
+    [addLog, clearPendingAck]
   );
 
   const simApplyAutoLogic = useCallback(
@@ -229,21 +270,48 @@ export function useSuhukuSystem() {
     }
   }, []);
 
+  // Detect stale/offline Wemos when no live packet arrives within 3+ sensor intervals
+  useEffect(() => {
+    if (config.sourceMode !== 'live') return;
+    const timer = setInterval(() => {
+      if (
+        lastLivePacketAtRef.current > 0 &&
+        Date.now() - lastLivePacketAtRef.current > WEMOS_STALE_MS
+      ) {
+        setWemosStatus('offline');
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [config.sourceMode]);
+
   // Main Connection / Simulator Effect
   useEffect(() => {
     const topics = buildTopics(config.topicPrefix);
+    clearPendingAck();
+    lastLivePacketAtRef.current = 0;
+
+    setTelemetry({
+      suhu: null,
+      prevSuhu: null,
+      lembab: null,
+      prevLembab: null,
+      packetCount: 0,
+      lastUpdate: null,
+    });
+    setHistory([]);
 
     if (config.sourceMode === 'sim') {
       disconnectMqtt();
       stopSimulator();
       setConnStatus('sim');
       setConnLabel('Mode Simulasi');
+      setWemosStatus('sim');
       addLog('SYS', 'SIMULATOR', 'Simulator Wemos D1 Mini aktif (interval pembacaan 5 detik).');
 
       const curTemp = simStateRef.current.temp;
       const curHum = simStateRef.current.hum;
       const curMode = deviceStatusRef.current.mode;
-      const panas = curTemp >= config.threshold;
+      const panas = curTemp >= configRef.current.threshold;
       const initRelay = curMode === 'AUTO' ? (panas ? 'ON' : 'OFF') : deviceStatusRef.current.relay;
       const initAlarm = curMode === 'AUTO' ? (panas ? 'AKTIF' : 'MATI') : 'MATI';
 
@@ -286,6 +354,11 @@ export function useSuhukuSystem() {
     stopSimulator();
     disconnectMqtt();
 
+    const defaultLiveStatus = { mode: 'AUTO', relay: 'OFF', alarm: 'MATI' };
+    lastConfirmedStatusRef.current = defaultLiveStatus;
+    setDeviceStatus(defaultLiveStatus);
+    setWemosStatus('waiting');
+
     const clientId = `suhuku-web-${Math.random().toString(16).slice(2, 10)}`;
     setConnStatus('connecting');
     setConnLabel('Menghubungkan...');
@@ -296,6 +369,7 @@ export function useSuhukuSystem() {
       client = mqtt.connect(config.brokerUrl, {
         clientId,
         clean: true,
+        protocolVersion: 4,
         connectTimeout: 8000,
         reconnectPeriod: 5000,
         keepalive: 30,
@@ -319,14 +393,20 @@ export function useSuhukuSystem() {
         });
       });
 
-      client.on('message', (topic, message) => {
+      client.on('message', (topic, message, packet) => {
         if (configRef.current.sourceMode !== 'live') return;
         const payloadStr = message.toString();
+        const isRetained = Boolean(packet?.retain);
         const activeTopics = buildTopics(configRef.current.topicPrefix);
+
+        if (!isRetained) {
+          markWemosAlive();
+        }
+
         if (topic === activeTopics.sensor) {
           handleSensorPayload(payloadStr, topic);
         } else if (topic === activeTopics.status) {
-          handleStatusPayload(payloadStr, topic);
+          handleStatusPayload(payloadStr, topic, { retained: isRetained });
         }
       });
 
@@ -338,12 +418,14 @@ export function useSuhukuSystem() {
 
       client.on('offline', () => {
         if (configRef.current.sourceMode !== 'live') return;
+        clearPendingAck();
         setConnStatus('disconnected');
         setConnLabel('Offline');
       });
 
       client.on('error', (err) => {
         if (configRef.current.sourceMode !== 'live') return;
+        clearPendingAck();
         setConnStatus('disconnected');
         setConnLabel('Gagal Terhubung');
         addLog('SYS', 'ERROR', err.message || 'Gagal terhubung ke broker MQTT.');
@@ -355,6 +437,7 @@ export function useSuhukuSystem() {
     }
 
     return () => {
+      clearPendingAck();
       if (client) {
         try {
           client.end(true);
@@ -369,9 +452,11 @@ export function useSuhukuSystem() {
     config.brokerUrl,
     config.topicPrefix,
     addLog,
+    clearPendingAck,
     disconnectMqtt,
     handleSensorPayload,
     handleStatusPayload,
+    markWemosAlive,
     showToast,
     simApplyAutoLogic,
     stopSimulator,
@@ -445,6 +530,28 @@ export function useSuhukuSystem() {
     });
   }, [showToast]);
 
+  const startCommandAckTimer = useCallback(
+    (label) => {
+      clearPendingAck();
+      setPendingCommand(label);
+      ackTimerRef.current = setTimeout(() => {
+        ackTimerRef.current = null;
+        setPendingCommand(null);
+        setDeviceStatus({ ...lastConfirmedStatusRef.current });
+        addLog(
+          'SYS',
+          'TIMEOUT',
+          `Tidak ada balasan status dari Wemos untuk perintah ${label}.`
+        );
+        showToast(
+          'Belum ada balasan dari Wemos. Pastikan perangkat menyala & terhubung Wi-Fi/MQTT.',
+          'warn'
+        );
+      }, COMMAND_ACK_TIMEOUT_MS);
+    },
+    [addLog, clearPendingAck, showToast]
+  );
+
   const publishMode = useCallback(
     (targetMode) => {
       const topics = buildTopics(configRef.current.topicPrefix);
@@ -478,9 +585,10 @@ export function useSuhukuSystem() {
         mode: targetMode,
         alarm: targetMode === 'MANUAL' ? 'MATI' : prev.alarm,
       }));
+      startCommandAckTimer(`mode ${targetMode}`);
       showToast(`Perintah mode ${targetMode} dikirim ke Wemos.`, 'info');
     },
-    [addLog, handleStatusPayload, showToast]
+    [addLog, handleStatusPayload, showToast, startCommandAckTimer]
   );
 
   const publishRelay = useCallback(
@@ -508,10 +616,11 @@ export function useSuhukuSystem() {
 
       clientRef.current.publish(topics.relay, targetRelay, { qos: 0, retain: false });
       addLog('PUB', topics.relay, targetRelay);
-      setDeviceStatus((prev) => ({ ...prev, relay: targetRelay }));
+      setDeviceStatus((prev) => ({ ...prev, relay: targetRelay, alarm: 'MATI' }));
+      startCommandAckTimer(`relay ${targetRelay}`);
       showToast(`Perintah Relay ${targetRelay} dikirim ke Wemos.`, 'info');
     },
-    [addLog, handleStatusPayload, showToast]
+    [addLog, handleStatusPayload, showToast, startCommandAckTimer]
   );
 
   // Simulator controls
@@ -616,9 +725,12 @@ export function useSuhukuSystem() {
   }, []);
 
   const stats = useMemo(() => {
+    const tempOverThreshold = telemetry.suhu !== null && telemetry.suhu >= config.threshold;
     const isOverheat =
-      deviceStatus.alarm === 'AKTIF' ||
-      (telemetry.suhu !== null && telemetry.suhu >= config.threshold);
+      tempOverThreshold ||
+      (deviceStatus.mode === 'AUTO' && deviceStatus.alarm === 'AKTIF');
+    const isBuzzerTest =
+      deviceStatus.mode === 'MANUAL' && deviceStatus.alarm === 'AKTIF' && !tempOverThreshold;
 
     if (history.length === 0) {
       return {
@@ -627,6 +739,7 @@ export function useSuhukuSystem() {
         avgTemp: null,
         avgHum: null,
         isOverheat,
+        isBuzzerTest,
       };
     }
 
@@ -641,8 +754,9 @@ export function useSuhukuSystem() {
       avgTemp: sumT / temps.length,
       avgHum: sumH / hums.length,
       isOverheat,
+      isBuzzerTest,
     };
-  }, [config.threshold, deviceStatus.alarm, history, telemetry.suhu]);
+  }, [config.threshold, deviceStatus.alarm, deviceStatus.mode, history, telemetry.suhu]);
 
   const topics = useMemo(() => buildTopics(config.topicPrefix), [config.topicPrefix]);
 
@@ -651,6 +765,8 @@ export function useSuhukuSystem() {
     topics,
     connStatus,
     connLabel,
+    wemosStatus,
+    pendingCommand,
     telemetry,
     deviceStatus,
     history,

@@ -5,6 +5,8 @@ export default function OverheatAlertBar({
   suhu,
   threshold,
   mode,
+  alarm,
+  isBuzzerTest = false,
   onSwitchManual,
 }) {
   if (!visible) return null;
@@ -13,7 +15,7 @@ export default function OverheatAlertBar({
   const tempDisplay =
     suhu !== null && Number.isFinite(suhu)
       ? `${suhu.toFixed(1).replace('.', ',')} °C`
-      : `>= ${threshold.toFixed(1).replace('.', ',')} °C`;
+      : `≥ ${threshold.toFixed(1).replace('.', ',')} °C`;
 
   return (
     <div className="bento-tile animate-alert-enter">
@@ -27,18 +29,31 @@ export default function OverheatAlertBar({
             <AlertTriangle className="h-4 w-4" />
           </div>
           <p className="text-[13.5px] text-[var(--ink)]">
-            <strong className="font-medium">
-              Peringatan Overheat (<span className="font-mono-tabular">{tempDisplay}</span>)
-            </strong>{' '}
-            <span className="text-[var(--muted)]">
-              {isAuto
-                ? `— Kipas (D1) aktif ON & Buzzer (D2) berbunyi di atas ambang ${threshold.toFixed(1).replace('.', ',')} °C.`
-                : '— Mode MANUAL aktif; Buzzer dinonaktifkan dan relay dikendalikan operator.'}
-            </span>
+            {isBuzzerTest ? (
+              <>
+                <strong className="font-medium">Uji Buzzer Aktif (Mode MANUAL)</strong>{' '}
+                <span className="text-[var(--muted)]">
+                  — Buzzer (D2) sedang dibunyikan lewat Serial Monitor pada Wemos.
+                </span>
+              </>
+            ) : (
+              <>
+                <strong className="font-medium">
+                  Peringatan Overheat (<span className="font-mono-tabular">{tempDisplay}</span>)
+                </strong>{' '}
+                <span className="text-[var(--muted)]">
+                  {isAuto
+                    ? `— Kipas (D1) aktif ON & Buzzer (D2) berbunyi pada suhu ≥ ${threshold.toFixed(1).replace('.', ',')} °C.`
+                    : alarm === 'AKTIF'
+                      ? '— Mode MANUAL aktif; relay dikendalikan operator dan Buzzer (D2) sedang aktif.'
+                      : '— Mode MANUAL aktif; Buzzer dinonaktifkan dan relay dikendalikan operator.'}
+                </span>
+              </>
+            )}
           </p>
         </div>
 
-        {isAuto && (
+        {isAuto && !isBuzzerTest && (
           <button
             type="button"
             onClick={onSwitchManual}

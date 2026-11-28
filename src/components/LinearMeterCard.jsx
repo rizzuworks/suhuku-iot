@@ -6,7 +6,7 @@ export default function LinearMeterCard({
   value,
   prevValue,
   unit,
-  threshold = 30.0,
+  threshold = 33.0,
 }) {
   const isTemp = kind === 'temp';
   const minScale = 0;

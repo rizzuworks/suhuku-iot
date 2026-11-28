@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import { SIM_PRESETS } from '../constants/suhukuData';
+import { getSimPresets } from '../constants/suhukuData';
 
 export default function SimulatorWorkbench({
   simState,
@@ -10,6 +10,8 @@ export default function SimulatorWorkbench({
   onToggleDrift,
   onTriggerSample,
 }) {
+  const simPresets = getSimPresets(threshold);
+
   return (
     <section
       aria-label="Simulator perangkat Wemos D1 Mini"
@@ -92,7 +94,7 @@ export default function SimulatorWorkbench({
 
       {/* Sharp Scenario Chips */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {SIM_PRESETS.map((preset) => (
+        {simPresets.map((preset) => (
           <button
             key={preset.label}
             type="button"
