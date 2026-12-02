@@ -313,7 +313,7 @@ export function useSuhukuSystem() {
       const curMode = deviceStatusRef.current.mode;
       const panas = curTemp >= configRef.current.threshold;
       const initRelay = curMode === 'AUTO' ? (panas ? 'ON' : 'OFF') : deviceStatusRef.current.relay;
-      const initAlarm = curMode === 'AUTO' ? (panas ? 'AKTIF' : 'MATI') : 'MATI';
+      const initAlarm = curMode === 'AUTO' ? (panas ? 'AKTIF' : 'MATI') : deviceStatusRef.current.alarm;
 
       handleStatusPayload(
         JSON.stringify({ mode: curMode, relay: initRelay, alarm: initAlarm }),
@@ -522,6 +522,21 @@ export function useSuhukuSystem() {
   const toggleAudio = useCallback(() => {
     setAudioEnabled((prev) => {
       const next = !prev;
+      if (next) {
+        try {
+          if (!audioCtxRef.current) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              audioCtxRef.current = new AudioCtx();
+            }
+          }
+          if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+            audioCtxRef.current.resume();
+          }
+        } catch {
+          // Ignore browser audio policy errors
+        }
+      }
       showToast(
         next ? 'Suara alarm browser 2.500 Hz diaktifkan.' : 'Suara alarm browser dimatikan.',
         'info'
@@ -602,7 +617,11 @@ export function useSuhukuSystem() {
       if (configRef.current.sourceMode === 'sim') {
         addLog('PUB', topics.relay, targetRelay);
         handleStatusPayload(
-          JSON.stringify({ mode: 'MANUAL', relay: targetRelay, alarm: 'MATI' }),
+          JSON.stringify({
+            mode: 'MANUAL',
+            relay: targetRelay,
+            alarm: deviceStatusRef.current.alarm,
+          }),
           topics.status
         );
         showToast(`Relay Kipas diatur ke ${targetRelay}.`, 'success');
@@ -616,9 +635,46 @@ export function useSuhukuSystem() {
 
       clientRef.current.publish(topics.relay, targetRelay, { qos: 0, retain: false });
       addLog('PUB', topics.relay, targetRelay);
-      setDeviceStatus((prev) => ({ ...prev, relay: targetRelay, alarm: 'MATI' }));
+      setDeviceStatus((prev) => ({ ...prev, relay: targetRelay }));
       startCommandAckTimer(`relay ${targetRelay}`);
       showToast(`Perintah Relay ${targetRelay} dikirim ke Wemos.`, 'info');
+    },
+    [addLog, handleStatusPayload, showToast, startCommandAckTimer]
+  );
+
+  const publishBuzzer = useCallback(
+    (targetBuzzer) => {
+      if (deviceStatusRef.current.mode !== 'MANUAL') {
+        showToast('Ubah ke mode MANUAL terlebih dahulu untuk mengatur buzzer.', 'warn');
+        return;
+      }
+
+      const nextAlarm = targetBuzzer === 'ON' ? 'AKTIF' : 'MATI';
+      const topics = buildTopics(configRef.current.topicPrefix);
+      if (configRef.current.sourceMode === 'sim') {
+        addLog('PUB', topics.buzzer, targetBuzzer);
+        handleStatusPayload(
+          JSON.stringify({
+            mode: 'MANUAL',
+            relay: deviceStatusRef.current.relay,
+            alarm: nextAlarm,
+          }),
+          topics.status
+        );
+        showToast(`Buzzer diatur ke ${targetBuzzer}.`, 'success');
+        return;
+      }
+
+      if (!clientRef.current || !clientRef.current.connected) {
+        showToast('Belum terhubung ke Broker MQTT.', 'warn');
+        return;
+      }
+
+      clientRef.current.publish(topics.buzzer, targetBuzzer, { qos: 0, retain: false });
+      addLog('PUB', topics.buzzer, targetBuzzer);
+      setDeviceStatus((prev) => ({ ...prev, alarm: nextAlarm }));
+      startCommandAckTimer(`buzzer ${targetBuzzer}`);
+      showToast(`Perintah Buzzer ${targetBuzzer} dikirim ke Wemos.`, 'info');
     },
     [addLog, handleStatusPayload, showToast, startCommandAckTimer]
   );
@@ -783,6 +839,7 @@ export function useSuhukuSystem() {
     toggleAudio,
     publishMode,
     publishRelay,
+    publishBuzzer,
     setSimTemp,
     setSimHum,
     applySimPreset,

@@ -40,6 +40,7 @@ export default function App() {
     toggleAudio,
     publishMode,
     publishRelay,
+    publishBuzzer,
     setSimTemp,
     setSimHum,
     applySimPreset,
@@ -90,6 +91,7 @@ export default function App() {
                     alarm={deviceStatus.alarm}
                     isBuzzerTest={stats.isBuzzerTest}
                     onSwitchManual={() => publishMode('MANUAL')}
+                    onMuteBuzzer={() => publishBuzzer('OFF')}
                   />
                 </div>
               )}
@@ -127,7 +129,6 @@ export default function App() {
                   brokerUrl={config.brokerUrl}
                   threshold={config.threshold}
                   onEnableSim={() => setSourceMode('sim')}
-                  onOpenSettings={() => setSettingsOpen(true)}
                 />
               </div>
 
@@ -140,6 +141,7 @@ export default function App() {
                   pendingCommand={pendingCommand}
                   onPublishMode={publishMode}
                   onPublishRelay={publishRelay}
+                  onPublishBuzzer={publishBuzzer}
                 />
               </div>
 

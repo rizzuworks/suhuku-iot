@@ -1,4 +1,4 @@
-import { Play, SlidersHorizontal } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { shortBrokerHost } from '../hooks/useSuhukuSystem';
 
 export default function StatusBentoCard({
@@ -11,7 +11,6 @@ export default function StatusBentoCard({
   brokerUrl,
   threshold,
   onEnableSim,
-  onOpenSettings,
 }) {
   const hasReading = telemetry.suhu !== null && Number.isFinite(telemetry.suhu);
   const showSimQuickStart = !hasReading && sourceMode === 'live';
@@ -111,8 +110,8 @@ export default function StatusBentoCard({
         </dl>
       </div>
 
-      <div className="mt-4">
-        {showSimQuickStart ? (
+      {showSimQuickStart && (
+        <div className="mt-4">
           <button
             type="button"
             onClick={onEnableSim}
@@ -121,17 +120,8 @@ export default function StatusBentoCard({
             <Play className="h-3.5 w-3.5" />
             <span>Jalankan Simulasi</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="btn-tactile w-full border border-[var(--hairline-strong)] bg-[var(--bg-well)] px-3.5 text-[13px] text-[var(--ink)] hover:bg-[var(--bg-well-deep)]"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Atur Broker &amp; Ambang</span>
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 }

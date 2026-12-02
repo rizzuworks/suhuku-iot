@@ -8,6 +8,7 @@ export default function OverheatAlertBar({
   alarm,
   isBuzzerTest = false,
   onSwitchManual,
+  onMuteBuzzer,
 }) {
   if (!visible) return null;
 
@@ -31,9 +32,9 @@ export default function OverheatAlertBar({
           <p className="text-[13.5px] text-[var(--ink)]">
             {isBuzzerTest ? (
               <>
-                <strong className="font-medium">Uji Buzzer Aktif (Mode MANUAL)</strong>{' '}
+                <strong className="font-medium">Buzzer Aktif (Mode MANUAL)</strong>{' '}
                 <span className="text-[var(--muted)]">
-                  — Buzzer (D2) sedang dibunyikan lewat Serial Monitor pada Wemos.
+                  — Buzzer (D2) sedang dinyalakan secara manual.
                 </span>
               </>
             ) : (
@@ -45,7 +46,7 @@ export default function OverheatAlertBar({
                   {isAuto
                     ? `— Kipas (D1) aktif ON & Buzzer (D2) berbunyi pada suhu ≥ ${threshold.toFixed(1).replace('.', ',')} °C.`
                     : alarm === 'AKTIF'
-                      ? '— Mode MANUAL aktif; relay dikendalikan operator dan Buzzer (D2) sedang aktif.'
+                      ? '— Mode MANUAL aktif; relay & buzzer dikendalikan langsung oleh operator.'
                       : '— Mode MANUAL aktif; Buzzer dinonaktifkan dan relay dikendalikan operator.'}
                 </span>
               </>
@@ -60,6 +61,16 @@ export default function OverheatAlertBar({
             className="btn-tactile min-h-[36px] shrink-0 bg-[var(--status-danger)] px-4 text-[12.5px] text-white hover:opacity-95"
           >
             Alihkan ke MANUAL
+          </button>
+        )}
+
+        {!isAuto && alarm === 'AKTIF' && onMuteBuzzer && (
+          <button
+            type="button"
+            onClick={onMuteBuzzer}
+            className="btn-tactile min-h-[36px] shrink-0 bg-[var(--status-danger)] px-4 text-[12.5px] text-white hover:opacity-95"
+          >
+            Matikan Buzzer
           </button>
         )}
       </div>

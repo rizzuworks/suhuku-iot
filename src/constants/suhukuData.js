@@ -41,6 +41,7 @@ export function buildTopics(prefix) {
     status: `${cleanPrefix}/sistem/status`,
     mode: `${cleanPrefix}/kontrol/mode`,
     relay: `${cleanPrefix}/kontrol/relay`,
+    buzzer: `${cleanPrefix}/kontrol/buzzer`,
   };
 }
 
@@ -73,7 +74,14 @@ export function getTopicSpecs(prefix) {
       direction: 'Web -> Wemos',
       qos: 'QoS 0',
       payload: 'ON | OFF',
-      note: 'Aktif hanya saat sistem berada pada mode MANUAL',
+      note: 'Mengatur relay kipas D1 hanya saat mode MANUAL',
+    },
+    {
+      topic: t.buzzer,
+      direction: 'Web -> Wemos',
+      qos: 'QoS 0',
+      payload: 'ON | OFF',
+      note: 'Mengatur buzzer alarm D2 hanya saat mode MANUAL',
     },
   ];
 }
@@ -118,7 +126,7 @@ export const CONTROL_RULES = [
     id: 'MANUAL-OVR',
     title: 'Mode MANUAL — Override Operator',
     description:
-      'Evaluasi ambang suhu dilewati sementara, Buzzer otomatis MATI, dan saklar Relay ON/OFF dikendalikan langsung dari konsol web.',
+      'Evaluasi ambang suhu dilewati sementara; saat berpindah dari AUTO buzzer dimatikan otomatis, lalu Relay (D1) dan Buzzer (D2) bisa dinyalakan/dimatikan langsung dari web.',
   },
   {
     id: 'RETAINED',

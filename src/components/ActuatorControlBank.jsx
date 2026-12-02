@@ -7,6 +7,7 @@ export default function ActuatorControlBank({
   pendingCommand,
   onPublishMode,
   onPublishRelay,
+  onPublishBuzzer,
 }) {
   const isAuto = mode === 'AUTO';
   const isRelayOn = relay === 'ON';
@@ -154,7 +155,7 @@ export default function ActuatorControlBank({
         </div>
       </div>
 
-      {/* Manual Relay Buttons */}
+      {/* Manual Relay & Buzzer Buttons */}
       <div className="mt-4">
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -196,14 +197,54 @@ export default function ActuatorControlBank({
           </button>
         </div>
 
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={isAuto}
+            onClick={() => onPublishBuzzer('ON')}
+            className={`btn-tactile border px-3 text-[13px] font-mono-tabular ${
+              isAlarmOn
+                ? 'border-[var(--status-danger)] bg-[var(--status-danger)] text-white'
+                : 'border-[var(--hairline-strong)] bg-[var(--bg-well)] text-[var(--ink)]'
+            }`}
+          >
+            <span
+              className="h-2 w-2"
+              style={{
+                backgroundColor: isAlarmOn ? '#FFFFFF' : 'var(--status-danger)',
+              }}
+            />
+            BUZZER: ON
+          </button>
+
+          <button
+            type="button"
+            disabled={isAuto}
+            onClick={() => onPublishBuzzer('OFF')}
+            className={`btn-tactile border px-3 text-[13px] font-mono-tabular ${
+              !isAlarmOn
+                ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--bg-plate)]'
+                : 'border-[var(--hairline-strong)] bg-[var(--bg-well)] text-[var(--ink)]'
+            }`}
+          >
+            <span
+              className="h-2 w-2"
+              style={{
+                backgroundColor: !isAlarmOn ? 'var(--accent)' : 'var(--muted)',
+              }}
+            />
+            BUZZER: OFF
+          </button>
+        </div>
+
         <p className="mt-2.5 flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
           {!pendingCommand && isAuto && <Lock className="h-3.5 w-3.5 shrink-0" />}
           <span>
             {pendingCommand
               ? `Menunggu konfirmasi status dari Wemos (${pendingCommand})...`
               : isAuto
-                ? 'Terkunci di mode AUTO. Alihkan ke MANUAL untuk override.'
-                : 'Kendali manual aktif untuk mengatur kipas pendingin.'}
+                ? 'Terkunci di mode AUTO. Alihkan ke MANUAL untuk mengatur kipas & buzzer.'
+                : 'Kendali manual aktif untuk mengatur kipas (D1) dan buzzer (D2).'}
           </span>
         </p>
       </div>
